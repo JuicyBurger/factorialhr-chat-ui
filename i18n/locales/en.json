@@ -1,0 +1,36 @@
+{
+  "app": {
+    "title": "Factorial Chat",
+    "subtitle": "Your AI-powered HR assistant"
+  },
+  "auth": {
+    "login": "Connect Factorial",
+    "logout": "Logout",
+    "connecting": "Connecting...",
+    "connected": "Connected to Factorial",
+    "loginPrompt": "Connect your Factorial account to start"
+  },
+  "chat": {
+    "inputPlaceholder": "Type your request...",
+    "send": "Send",
+    "newChat": "New Chat",
+    "thinking": "Thinking...",
+    "toolExecuting": "Executing {tool}...",
+    "welcomeMessage": "How can I help you today?",
+    "notConnected": "Not Connected",
+    "pleaseConnect": "Please connect to Factorial API first"
+  },
+  "quickActions": {
+    "clockIn": "Clock In",
+    "clockOut": "Clock Out",
+    "checkStatus": "Check Status",
+    "findEmployee": "Find Employee",
+    "viewAttendance": "View Attendance History"
+  },
+  "messages": {
+    "details": "Details",
+    "hideDetails": "Hide Details",
+    "copy": "Copy",
+    "copied": "Copied!"
+  }
+}

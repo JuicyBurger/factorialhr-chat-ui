@@ -1,83 +1,61 @@
 <script setup lang="ts">
-import type { DefineComponent } from 'vue'
-import { Chat } from '@ai-sdk/vue'
-import { DefaultChatTransport } from 'ai'
-import type { UIMessage } from 'ai'
 import { useClipboard } from '@vueuse/core'
 import { getTextFromMessage } from '@nuxt/ui/utils/ai'
-import ProseStreamPre from '../../components/prose/PreStream.vue'
-
-const components = {
-  pre: ProseStreamPre as unknown as DefineComponent
-}
 
 const route = useRoute()
+const { t, locale } = useI18n()
 const toast = useToast()
 const clipboard = useClipboard()
-const { model } = useModels()
+const { isAuthenticated, login } = useFactorialAuth()
 
-const { data } = await useFetch(`/api/chats/${route.params.id}`, {
-  cache: 'force-cache'
-})
-
-if (!data.value) {
-  throw createError({ statusCode: 404, statusMessage: 'Chat not found', fatal: true })
+// Redirect if not authenticated
+if (!isAuthenticated.value) {
+  navigateTo('/')
 }
 
-const input = ref('')
+const threadId = ref(route.params.id as string)
+const { messages, status, error, loadThread, sendMessage, stop, regenerate } = useFactorialChat(threadId)
 
-const chat = new Chat({
-  id: data.value.id,
-  messages: data.value.messages,
-  transport: new DefaultChatTransport({
-    api: `/api/chats/${data.value.id}`,
-    body: {
-      model: model.value
-    }
-  }),
-  onData: (dataPart) => {
-    if (dataPart.type === 'data-chat-title') {
-      refreshNuxtData('chats')
-    }
-  },
-  onError(error) {
-    const { message } = typeof error.message === 'string' && error.message[0] === '{' ? JSON.parse(error.message) : error
+const input = ref('')
+const showDetails = ref<Record<string, boolean>>({})
+
+// Load thread on mount
+onMounted(async () => {
+  try {
+    await loadThread(threadId.value)
+  } catch (err) {
     toast.add({
-      description: message,
-      icon: 'i-lucide-alert-circle',
+      title: 'Error',
+      description: 'Failed to load chat',
       color: 'error',
-      duration: 0
+      icon: 'i-lucide-alert-circle'
     })
+    navigateTo('/')
   }
 })
 
 function handleSubmit(e: Event) {
   e.preventDefault()
   if (input.value.trim()) {
-    chat.sendMessage({
-      text: input.value
-    })
+    sendMessage(input.value, locale.value)
     input.value = ''
   }
 }
 
 const copied = ref(false)
 
-function copy(e: MouseEvent, message: UIMessage) {
-  clipboard.copy(getTextFromMessage(message))
-
+function copy(message: any) {
+  const text = getTextFromMessage(message)
+  clipboard.copy(text)
   copied.value = true
-
   setTimeout(() => {
     copied.value = false
   }, 2000)
 }
 
-onMounted(() => {
-  if (data.value?.messages.length === 1) {
-    chat.regenerate()
-  }
-})
+function toggleDetails(messageId: string) {
+  showDetails.value[messageId] = !showDetails.value[messageId]
+}
 </script>
 
 <template>
@@ -88,53 +66,111 @@ onMounted(() => {
 
     <template #body>
       <UContainer class="flex-1 flex flex-col gap-4 sm:gap-6">
+        <!-- Messages -->
         <UChatMessages
-          :messages="chat.messages"
-          :status="chat.status"
-          :assistant="chat.status !== 'streaming' ? { actions: [{ label: 'Copy', icon: copied ? 'i-lucide-copy-check' : 'i-lucide-copy', onClick: copy }] } : { actions: [] }"
+          :messages="messages as any"
+          :status="status"
+          :assistant="status !== 'streaming' ? { 
+            actions: [
+              { 
+                label: t('messages.copy'), 
+                icon: copied ? 'i-lucide-copy-check' : 'i-lucide-copy', 
+                onClick: copy 
+              }
+            ] 
+          } : { actions: [] }"
           class="lg:pt-(--ui-header-height) pb-4 sm:pb-6"
           :spacing-offset="160"
         >
           <template #content="{ message }">
             <div class="space-y-4">
-              <template v-for="(part, index) in message.parts" :key="`${part.type}-${index}-${message.id}`">
-                <UButton
-                  v-if="part.type === 'reasoning' && part.state !== 'done'"
-                  label="Thinking..."
-                  variant="link"
-                  color="neutral"
-                  class="p-0"
-                  loading
+              <!-- Render text parts with markdown -->
+              <template v-for="(part, index) in message.parts" :key="`${part.type}-${index}`">
+                <!-- Text content -->
+                <MDCCached
+                  v-if="part.type === 'text' && part.text"
+                  :value="part.text"
+                  :cache-key="`${message.id}-${index}`"
+                  unwrap="p"
+                  :parser-options="{ highlight: false }"
                 />
+
+                <!-- Tool Call Info -->
+                <UCard 
+                  v-else-if="part.type === 'tool-call'"
+                  class="bg-muted/50"
+                >
+                  <template #header>
+                    <div class="flex items-center gap-2">
+                      <UIcon name="i-lucide-wrench" class="w-4 h-4" />
+                      <span class="text-sm font-medium">
+                        {{ t('chat.toolExecuting', { tool: (part as any).toolName }) }}
+                      </span>
+                    </div>
+                  </template>
+
+                  <!-- Toggle details -->
+                  <UButton
+                    :label="showDetails[`${message.id}-${index}`] ? t('messages.hideDetails') : t('messages.details')"
+                    variant="link"
+                    size="xs"
+                    @click="toggleDetails(`${message.id}-${index}`)"
+                  />
+
+                  <!-- Details content -->
+                  <div v-if="showDetails[`${message.id}-${index}`]" class="mt-2">
+                    <pre class="text-xs overflow-auto">{{ JSON.stringify((part as any).args, null, 2) }}</pre>
+                  </div>
+                </UCard>
+
+                <!-- Tool Result -->
+                <UCard 
+                  v-else-if="part.type === 'tool-result'"
+                  :class="(part as any).result?.success ? 'bg-success/10' : 'bg-error/10'"
+                >
+                  <template #header>
+                    <div class="flex items-center gap-2">
+                      <UIcon 
+                        :name="(part as any).result?.success ? 'i-lucide-check-circle' : 'i-lucide-x-circle'" 
+                        class="w-4 h-4" 
+                      />
+                      <span class="text-sm font-medium">{{ (part as any).result?.message || 'Result' }}</span>
+                    </div>
+                  </template>
+
+                  <!-- Toggle raw data -->
+                  <UButton
+                    v-if="(part as any).result?.data"
+                    :label="showDetails[`${message.id}-${index}-result`] ? t('messages.hideDetails') : t('messages.details')"
+                    variant="link"
+                    size="xs"
+                    class="mt-2"
+                    @click="toggleDetails(`${message.id}-${index}-result`)"
+                  />
+
+                  <div v-if="showDetails[`${message.id}-${index}-result`]" class="mt-2">
+                    <pre class="text-xs overflow-auto">{{ JSON.stringify((part as any).result?.data, null, 2) }}</pre>
+                  </div>
+                </UCard>
               </template>
-              <MDCCached
-                :value="getTextFromMessage(message)"
-                :cache-key="message.id"
-                unwrap="p"
-                :components="components"
-                :parser-options="{ highlight: false }"
-              />
             </div>
           </template>
         </UChatMessages>
 
+        <!-- Input -->
         <UChatPrompt
           v-model="input"
-          :error="chat.error"
           variant="subtle"
+          :placeholder="t('chat.inputPlaceholder')"
           class="sticky bottom-0 [view-transition-name:chat-prompt] rounded-b-none z-10"
           @submit="handleSubmit"
         >
           <UChatPromptSubmit
-            :status="chat.status"
+            :status="status"
             color="neutral"
-            @stop="chat.stop"
-            @reload="chat.regenerate"
+            @stop="stop"
+            @reload="regenerate"
           />
-
-          <template #footer>
-            <ModelSelect v-model="model" />
-          </template>
         </UChatPrompt>
       </UContainer>
     </template>

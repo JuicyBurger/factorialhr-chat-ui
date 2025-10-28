@@ -1,0 +1,36 @@
+{
+  "app": {
+    "title": "Factorial Chat",
+    "subtitle": "Ihr KI-gestützter HR-Assistent"
+  },
+  "auth": {
+    "login": "Factorial verbinden",
+    "logout": "Abmelden",
+    "connecting": "Verbinde...",
+    "connected": "Mit Factorial verbunden",
+    "loginPrompt": "Verbinden Sie Ihr Factorial-Konto, um zu beginnen"
+  },
+  "chat": {
+    "inputPlaceholder": "Geben Sie Ihre Anfrage ein...",
+    "send": "Senden",
+    "newChat": "Neuer Chat",
+    "thinking": "Denke nach...",
+    "toolExecuting": "{tool} wird ausgeführt...",
+    "welcomeMessage": "Wie kann ich Ihnen heute helfen?",
+    "notConnected": "Nicht verbunden",
+    "pleaseConnect": "Bitte verbinden Sie sich zuerst mit der Factorial-API"
+  },
+  "quickActions": {
+    "clockIn": "Einstempeln",
+    "clockOut": "Ausstempeln",
+    "checkStatus": "Status prüfen",
+    "findEmployee": "Mitarbeiter finden",
+    "viewAttendance": "Anwesenheitsverlauf anzeigen"
+  },
+  "messages": {
+    "details": "Details",
+    "hideDetails": "Details ausblenden",
+    "copy": "Kopieren",
+    "copied": "Kopiert!"
+  }
+}
